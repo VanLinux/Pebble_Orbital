@@ -50,17 +50,20 @@ function parse(text,start){
  return result;
 }
 function sync(){
- var id=++generation,d=today(),day=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),left=urls.length,rows=[];
+ var id=++generation,d=today(),day=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),active=urls.filter(Boolean).length,left=active,rows=[];
  function send(retries){
  if(id!==generation)return;
  var bytes=[];
  rows.sort(function(a,b){return a[1]-b[1];}).slice(0,48).forEach(function(r){
  bytes.push(r[0],r[1]>>8,r[1]&255,r[2]>>8,r[2]&255);
  });
- Pebble.sendAppMessage({Day:day,Count:urls.length,Bands:bytes.length?bytes:[0]},function(){},function(){if(retries)setTimeout(function(){send(retries-1);},3000);});
+ Pebble.sendAppMessage({Day:day,Count:active,Bands:bytes.length?bytes:[0]},function(){},function(){if(retries)setTimeout(function(){send(retries-1);},3000);});
  }
  if(!left)send(2);
+ var ring=0;
  urls.forEach(function(url,k){
+ if(!url)return;
+ var slot=(k<<4)|ring++;
  var x=new XMLHttpRequest(),done=false,key='cache'+k;
  function finish(ok){
  if(done||id!==generation)return;
@@ -73,7 +76,7 @@ function sync(){
  localStorage['status'+k]='OK '+new Date().toLocaleString();
  }else throw Error();
  }catch(err){localStorage['status'+k]='Error de descarga o formato';}
- if(cache.day===day)cache.items.forEach(function(pair){rows.push([k,pair[0],pair[1]]);});
+ if(cache.day===day)cache.items.forEach(function(pair){rows.push([slot,pair[0],pair[1]]);});
  if(!--left)send(2);
  }
  try{x.open('GET',url,true);x.onload=function(){finish(true);};x.onerror=function(){finish(false);};x.send();setTimeout(function(){finish(false);},30000);}catch(e){finish(false);}
@@ -84,20 +87,20 @@ Pebble.addEventListener('ready',function(){
  setInterval(function(){if(last!==+today()||++ticks>=15){ticks=0;last=+today();sync();}},60000);
 });
 Pebble.addEventListener('showConfiguration',function(){
- var html='<meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>body{background:#282828;color:#ebdbb2;font:16px sans-serif;margin:22px}input,button{width:100%;padding:12px;background:#3c3836;color:#ebdbb2;border:1px solid #928374;margin:6px 0}button{background:#fabd2f;color:black;font-weight:bold}small{display:block;margin-bottom:14px}</style><h2>Órbita · 24 h</h2>Pega enlaces privados iCal HTTPS. Las filas vacías se omiten y los colores se recorren.<p>';
+ var html='<meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>body{background:#282828;color:#ebdbb2;font:16px sans-serif;margin:22px}input,button{width:100%;padding:12px;background:#3c3836;color:#ebdbb2;border:1px solid #928374;margin:6px 0}button{background:#fabd2f;color:black;font-weight:bold}small{display:block;margin-bottom:14px}</style><h2>Órbita · 1.2</h2>Pega enlaces privados iCal HTTPS. <p>';
  function select(id,labels,index){
  return '<select style="padding:8px;margin:8px" id="'+id+'">'+labels.map(function(v,i){return '<option '+(i===index?'selected':'')+'>'+v+'</option>';}).join('')+'</select><br>';
  }
- html=html.split('Pega enlaces')[0]+'Fondo '+select('theme',['Negro','Blanco'],cfg[0])+'Hora y aguja '+select('tone',['Contraste','Ámbar','Turquesa','Morado','Verde'],cfg[1])+'<h3>Esquinas</h3>';
+ html=html.split('Pega enlaces')[0]+'Fondo '+select('theme',['Negro','Blanco'],cfg[0])+'Hora y aguja '+select('tone',['Contraste','Ámbar','Turquesa','Morado','Verde'],cfg[1])+'<br>Formato '+select('period',['24 horas','12 horas (AM/PM)'],(cfg[2]>>4)&1)+'<br>Dial '+select('dial',['Rayas y números','Solo números','Solo rayas','Limpio'],cfg[2]>>5)+'<h3>Esquinas</h3>';
  ['Día y mes','Batería','Clima','Conexión'].forEach(function(label,i){
  html+='<label><input style="width:auto" id="b'+i+'" type=checkbox '+(cfg[2]&(1<<i)?'checked':'')+'> '+label+'</label><br>';
  });
- html+='<p>Clima · Ciudad de México por defecto. Al activar, se envían estas coordenadas a Open-Meteo cada hora.</p>Latitud<input id="lat" type=number step=any value="'+cfg[3]+'">Longitud<input id="lon" type=number step=any value="'+cfg[4]+'"><h3>Calendarios</h3>Pega enlaces privados iCal HTTPS. Las filas vacías se omiten.<p>';
+ html+='<p>Clima · Ciudad de México por defecto. Al activar, se envían estas coordenadas a Open-Meteo cada hora.</p>Latitud<input id="lat" type=number step=any value="'+cfg[3]+'">Longitud<input id="lon" type=number step=any value="'+cfg[4]+'"><h3>Calendarios</h3>Pega enlaces privados iCal HTTPS. Cada fila conserva su color aunque dejes espacios.<p>';
  ['Amarillo','Turquesa','Verde','Rojo','Morado','Azul'].forEach(function(name,k){
  html+=name+'<input type=password class="feed" placeholder="https://…" value="'+(urls[k]||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"><small>'+(localStorage['status'+k]||'')+'</small>';
  });
- html+='<button onclick="save()">Guardar y sincronizar</button><script>function save(){var a=[],v=document.querySelectorAll(".feed");for(var i=0;i<v.length;i++){var u=v[i].value.trim().replace(/^webcal:/i,"https:");if(u&&!/^https:\\/\\/[^\\s]+$/i.test(u))return alert("Revisa la fila "+(i+1));if(u)a.push(u)}function el(k){return document.getElementById(k)}var mask=0;for(i=0;i<4;i++)if(el("b"+i).checked)mask|=1<<i;var lat=parseFloat(el("lat").value),lon=parseFloat(el("lon").value);if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))return alert("Revisa las coordenadas");a={urls:a,options:[el("theme").selectedIndex,el("tone").selectedIndex,mask,lat,lon]};location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify(a))}</script>';
- html+='<details><summary>Funcionamiento y créditos</summary><p>Medianoche arriba, mediodía abajo. Cada calendario ocupa un anillo. La aguja marca la hora. Sincronización cada 15 minutos. BT X indica desconexión. LLUVIA señala precipitación prevista en tres horas. Sin datos aparece --.</p><p>Órbita 1.1 · Héctor Alonso Benítez García (VanLinux) · GNU GPLv3</p><a style="color:#fabd2f" href="https://github.com/VanLinux/Pebble_Orbital" rel="noreferrer">github.com/VanLinux/Pebble_Orbital</a><p>Pronóstico adaptado de Open-Meteo · CC BY 4.0 · open-meteo.com</p></details>';
+ html+='<button onclick="save()">Guardar y sincronizar</button><script>function save(){var a=[],v=document.querySelectorAll(".feed");for(var i=0;i<v.length;i++){var u=v[i].value.trim().replace(/^webcal:/i,"https:");if(u&&!/^https:\\/\\/[^\\s]+$/i.test(u))return alert("Revisa la fila "+(i+1));a.push(u)}function el(k){return document.getElementById(k)}var mask=(el("period").selectedIndex<<4)|(el("dial").selectedIndex<<5);for(i=0;i<4;i++)if(el("b"+i).checked)mask|=1<<i;var lat=parseFloat(el("lat").value),lon=parseFloat(el("lon").value);if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))return alert("Revisa las coordenadas");a={urls:a,options:[el("theme").selectedIndex,el("tone").selectedIndex,mask,lat,lon]};location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify(a))}</script>';
+ html+='<details><summary>Funcionamiento y créditos</summary><p>24 h desde medianoche o 12 h del bloque actual (AM/PM). Cada calendario ocupa un anillo. La aguja marca la hora. Sincronización cada 15 minutos. BT X indica desconexión. La nube con gotas señala precipitación prevista en tres horas. Sin datos aparece --.</p><p>Órbita 1.2 · Héctor Alonso Benítez García (VanLinux) · GNU GPLv3</p><a style="color:#fabd2f" href="https://github.com/VanLinux/Pebble_Orbital" rel="noreferrer">github.com/VanLinux/Pebble_Orbital</a><p>Pronóstico adaptado de Open-Meteo · CC BY 4.0 · open-meteo.com</p></details>';
  Pebble.openURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));
 });
 Pebble.addEventListener('webviewclosed',function(e){
@@ -108,7 +111,7 @@ Pebble.addEventListener('webviewclosed',function(e){
  revision++;
  Pebble.sendAppMessage({Prefs:cfg.slice(0,3).concat([0])},function(){weather();},weather);
  }
- if(!Array.isArray(a)||a.length>6||a.some(function(u){return !/^https:\/\//i.test(u);}))return;
+ if(!Array.isArray(a)||a.length>6||a.some(function(u){return u&&!/^https:\/\//i.test(u);}))return;
  for(var k=0;k<6;k++)if(a[k]!==urls[k]){localStorage.removeItem('cache'+k);localStorage.removeItem('status'+k);}
  urls=a;localStorage.urls=JSON.stringify(a);sync();
 });

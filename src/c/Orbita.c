@@ -25,33 +25,42 @@ static void draw(Layer*l,GContext*c){
  GColor accent=accents[prefs[1]%5];
  GColor colors[]={GColorFromHEX(0xffaa00),GColorFromHEX(0x55aaaa),GColorFromHEX(0xaaff55),GColorFromHEX(0xff5555),GColorFromHEX(0xffaaff),GColorFromHEX(0x55aaff)};
  graphics_context_set_text_color(c,ink);
- for(int h=0;h<24;h++){
+ bool half=prefs[2]&16, ticks=!(prefs[2]&32), labels=!(prefs[2]&64);
+ int scale=half?2:1,base=half&&t.tm_hour>=12?720:0;
+ int outer=(labels?58:71)-(ticks?4:0);
+ for(int h=0;h<24/scale;h++){
  graphics_context_set_stroke_color(c,ink);
- graphics_draw_line(c,point(h*60,56),point(h*60,58));
- if(h%3==0){
- char b[4];snprintf(b,sizeof b,"%d",h);
- GPoint p=point(h*60,65);
+ if(ticks)graphics_draw_line(c,point(h*60*scale,outer+1),point(h*60*scale,outer+4));
+ if(labels && h%3==0){
+ char b[4];snprintf(b,sizeof b,"%d",half&&!h?12:h);
+ GPoint p=point(h*60*scale,65);
  graphics_draw_text(c,b,fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),GRect(p.x-10,p.y-9,20,18),0,GTextAlignmentCenter,NULL);
  }}
  if(day==(1900+t.tm_year)*10000+(1+t.tm_mon)*100+t.tm_mday && n>0 && n<=6){
- int w=32/n;
+ int span=outer-23;
  for(int i=0;i+4<len;i+=5){
- int k=data[i],a=data[i+1]*256+data[i+2],b=data[i+3]*256+data[i+4];
- if(k>=n||a>=b||b>1440)continue;
- int r=55-w*k;
- graphics_context_set_fill_color(c,colors[k]);
+ int color=data[i]>>4,k=data[i]&15,a=data[i+1]*256+data[i+2],b=data[i+3]*256+data[i+4];
+ if(color>=6||k>=n||a>=b||b>1440)continue;
+ a=(a-base)*scale;b=(b-base)*scale;
+ if(a<0)a=0;
+ if(b>1440)b=1440;
+ if(b<=a)continue;
+ int r=outer-span*k/n;
+ int w=r-(outer-span*(k+1)/n);
+ graphics_context_set_fill_color(c,colors[color]);
  graphics_fill_radial(c,GRect(72-r,84-r,2*r,2*r),GOvalScaleModeFitCircle,w-1,a*TRIG_MAX_ANGLE/1440,b*TRIG_MAX_ANGLE/1440);
  }}
- int m=t.tm_hour*60+t.tm_min;
+ int m=(t.tm_hour*60+t.tm_min-base)*scale;
  graphics_context_set_stroke_color(c,bg);
  graphics_context_set_stroke_width(c,4);
- graphics_draw_line(c,point(m,23),point(m,60));
+ graphics_draw_line(c,point(m,23),point(m,outer+1));
  graphics_context_set_text_color(c,accent);
  graphics_context_set_stroke_color(c,accent);
  graphics_context_set_stroke_width(c,2);
- graphics_draw_line(c,point(m,23),point(m,60));
- char clock[6];strftime(clock,sizeof clock,"%H:%M",&t);
- graphics_draw_text(c,clock,fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),GRect(47,71,50,25),0,GTextAlignmentCenter,NULL);
+ graphics_draw_line(c,point(m,23),point(m,outer+1));
+ char clock[6];strftime(clock,sizeof clock,half?"%I:%M":"%H:%M",&t);
+ if(half)graphics_draw_text(c,t.tm_hour<12?"AM":"PM",fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),GRect(59,86,26,17),0,GTextAlignmentCenter,NULL);
+ graphics_draw_text(c,clock,fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),GRect(47,half?66:71,50,25),0,GTextAlignmentCenter,NULL);
  graphics_context_set_stroke_width(c,1);
  graphics_context_set_stroke_color(c,ink);
  graphics_context_set_text_color(c,ink);
@@ -67,9 +76,25 @@ static void draw(Layer*l,GContext*c){
  graphics_draw_text(c,buf,small,GRect(99,0,43,18),0,GTextAlignmentRight,NULL);
  }
  if(prefs[2]&4){
- const char *sky[]={"--","SOL","NUBES","LLUVIA"};
- graphics_draw_text(c,sky[now-forecast<5400?prefs[3]%4:0],small,GRect(2,150,48,18),0,GTextAlignmentLeft,NULL);
+ int sky=now-forecast<5400?prefs[3]%4:0;
+ graphics_context_set_fill_color(c,ink);
+ graphics_context_set_stroke_width(c,2);
+ if(sky==1){
+ graphics_fill_circle(c,GPoint(15,154),5);
+ for(int i=0;i<8;i++){
+ int a=i*TRIG_MAX_ANGLE/8;
+ int x=cos_lookup(a),y=sin_lookup(a);
+ graphics_draw_line(c,GPoint(15+8*x/TRIG_MAX_RATIO,154+8*y/TRIG_MAX_RATIO),GPoint(15+11*x/TRIG_MAX_RATIO,154+11*y/TRIG_MAX_RATIO));
  }
+ }else if(sky){
+ int y=sky==3?152:156;
+ graphics_fill_circle(c,GPoint(9,y),5);
+ graphics_fill_circle(c,GPoint(16,y-3),7);
+ graphics_fill_circle(c,GPoint(23,y),5);
+ graphics_fill_rect(c,GRect(9,y,15,6),0,GCornerNone);
+ if(sky==3)for(int x=10;x<=24;x+=7)graphics_draw_line(c,GPoint(x,160),GPoint(x-2,164));
+ }else graphics_draw_line(c,GPoint(8,156),GPoint(21,156));
+  }
  if(prefs[2]&8){
  bool on=connection_service_peek_pebble_app_connection();
  if(!on)graphics_context_set_text_color(c,light?GColorDarkCandyAppleRed:GColorSunsetOrange);

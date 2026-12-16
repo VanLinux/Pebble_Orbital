@@ -10,8 +10,25 @@ this.status=ok?200:500;this.onload();};};
 require('./build/pebble-js-app.js');
 h.showConfiguration();
 var e={response:'["https://example.org/a","https://example.org/b"]'};
-h.webviewclosed(e);assert.deepEqual(msg.Bands,[0,5,100,5,160,1,5,100,5,160]);
+h.webviewclosed(e);assert.deepEqual(msg.Bands,[0,5,100,5,160,17,5,100,5,160]);
 ok=false;msg=null;h.webviewclosed(e);assert.equal(msg.Bands.length,10);console.log('OK');
+ok=true;
+var feeds=['','','https://example.org/g','','','https://example.org/b'];
+var loc={},doc={querySelectorAll:function(){return feeds.map(function(value){return {value:value};});},
+getElementById:function(id){return {value:1,checked:true,selectedIndex:id==='dial'?3:1};}};
+global.Pebble.openURL=function(u){
+ var script=decodeURIComponent(u).split('<script>')[1].split('</script>')[0];
+ new Function('document','location',script+';save()')(doc,loc);
+};
+h.showConfiguration();
+var saved=JSON.parse(decodeURIComponent(loc.href.split('#')[1]));
+assert.deepEqual(saved.urls,feeds);
+assert.equal(saved.options[2],127);
+h.webviewclosed({response:JSON.stringify(saved)});
+assert.equal(msg.Count,2);
+assert.deepEqual(msg.Bands,[32,5,100,5,160,81,5,100,5,160]);
+assert.deepEqual(JSON.parse(localStorage.urls),feeds);
+console.log('Colores y dial OK');
 var prefs;
 global.Pebble.sendAppMessage=function(m,ok){if(m.Prefs)prefs=m.Prefs;ok();};
 [0,3,61].forEach(function(code,i){
