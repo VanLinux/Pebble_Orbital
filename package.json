@@ -1,0 +1,32 @@
+{
+  "name": "orbita",
+  "version": "1.1.0",
+  "author": "VanLinux",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "manifestVersion": 1,
+    "displayName": "Orbita",
+    "uuid": "07db1951-6949-4284-8b03-3376afb47b2a",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "basalt"
+    ],
+    "capabilities": [
+      "configurable"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": [
+      "Day",
+      "Bands",
+      "Count", "Prefs"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}
